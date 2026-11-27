@@ -104,6 +104,7 @@ public class PlaylistActivity extends Activity {
 
         setContentView(root);
         rebuild();
+        handler.post(ticker);
     }
 
     // ---------- list ----------
@@ -117,26 +118,46 @@ public class PlaylistActivity extends Activity {
     /** Updates numbers, names, highlight of the playing track and the Add button. */
     private void refreshRows() {
         for (int i = 0; i < listBox.getChildCount(); i++) {
-            LinearLayout row = (LinearLayout) listBox.getChildAt(i);
-            TextView num = (TextView) row.getChildAt(1);
-            TextView name = (TextView) row.getChildAt(2);
+            LinearLayout item = (LinearLayout) listBox.getChildAt(i);
+            LinearLayout line = (LinearLayout) item.getChildAt(0);
+            ProgressLine bar = (ProgressLine) item.getChildAt(1);
+            TextView num = (TextView) line.getChildAt(1);
+            TextView name = (TextView) line.getChildAt(2);
             Uri u = items.get(i);
             num.setText(String.valueOf(i + 1));
             String n = AlarmScheduler.fileName(this, u);
             name.setText(n == null ? "Unknown file" : n);
             boolean isPlaying = u.equals(playing);
             name.setTypeface(isPlaying ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-            name.setTextColor(isPlaying ? Color.WHITE : 0xFFCCCCCC);
+            name.setTextColor(Color.WHITE);
+            bar.setVisibility(isPlaying ? View.VISIBLE : View.INVISIBLE);
+            if (!isPlaying) bar.setFraction(0);
         }
         addButton.setText(items.isEmpty() ? "Add file" : "Add one more file");
         addButton.setVisibility(items.size() >= MAX ? View.GONE : View.VISIBLE);
     }
 
+    /** One playlist item: the row with handle/number/name/menu, and a thin progress line under it. */
     private LinearLayout makeRow() {
+        LinearLayout item = new LinearLayout(this);
+        item.setOrientation(LinearLayout.VERTICAL);
+        item.setPadding(0, dp(6), 0, dp(8));
+
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(6), 0, dp(6));
+        row.setOnClickListener(v -> {
+            int idx = listBox.indexOfChild(item);
+            if (idx >= 0) startTrack(idx);
+        });
+        item.addView(row, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        ProgressLine bar = new ProgressLine(this);
+        LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(2));
+        barLp.topMargin = dp(2);
+        item.addView(bar, barLp);
 
         ImageView handle = new ImageView(this);
         handle.setImageResource(R.drawable.ic_drag);
@@ -163,11 +184,58 @@ public class PlaylistActivity extends Activity {
         more.setBackground(null);
         more.setScaleType(ImageView.ScaleType.FIT_CENTER);
         more.setPadding(dp(8), dp(8), dp(8), dp(8));
-        more.setOnClickListener(v -> showMenu(row, v));
+        more.setOnClickListener(v -> showMenu(item, v));
         row.addView(more, new LinearLayout.LayoutParams(dp(40), dp(40)));
 
-        handle.setOnTouchListener((v, e) -> drag(row, e));
-        return row;
+        handle.setOnTouchListener((v, e) -> drag(item, e));
+        return item;
+    }
+
+    /** Moves the progress line of the playing track. */
+    private final Runnable ticker = new Runnable() {
+        @Override
+        public void run() {
+            if (player != null && playing != null) {
+                int idx = items.indexOf(playing);
+                if (idx >= 0 && idx < listBox.getChildCount()) {
+                    try {
+                        int dur = player.getDuration();
+                        if (dur > 0) {
+                            ProgressLine bar = (ProgressLine)
+                                    ((LinearLayout) listBox.getChildAt(idx)).getChildAt(1);
+                            bar.setFraction(player.getCurrentPosition() / (float) dur);
+                        }
+                    } catch (IllegalStateException ignored) { }
+                }
+            }
+            handler.postDelayed(this, 250);
+        }
+    };
+    private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    /** Thin line: 50% white track, solid white fill for the played part. */
+    static class ProgressLine extends View {
+        private final android.graphics.Paint track = new android.graphics.Paint();
+        private final android.graphics.Paint fill = new android.graphics.Paint();
+        private float fraction;
+
+        ProgressLine(android.content.Context c) {
+            super(c);
+            track.setColor(0x80FFFFFF);
+            fill.setColor(0xFFFFFFFF);
+        }
+
+        void setFraction(float f) {
+            fraction = Math.max(0f, Math.min(1f, f));
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(android.graphics.Canvas canvas) {
+            float w = getWidth(), h = getHeight();
+            canvas.drawRect(0, 0, w, h, track);
+            canvas.drawRect(0, 0, w * fraction, h, fill);
+        }
     }
 
     /** Drag by the 4-dot handle. The dragged row stays attached; neighbours move around it. */
@@ -362,6 +430,7 @@ public class PlaylistActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        handler.removeCallbacks(ticker);
         releasePlayer();
         super.onDestroy();
     }
