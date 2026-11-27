@@ -13,6 +13,37 @@ class Ui {
     static final int GRAY = 0xFF8A8A8A;
     static final int DIM = 0x55FFFFFF;
 
+    private static android.graphics.Typeface regular, bold;
+
+    /** Plus Jakarta Sans (regular or bold), loaded from assets; falls back to the system font. */
+    static android.graphics.Typeface font(Context c, boolean isBold) {
+        if (isBold && bold != null) return bold;
+        if (!isBold && regular != null) return regular;
+        android.graphics.Typeface t = null;
+        try {
+            t = new android.graphics.Typeface.Builder(c.getAssets(), "fonts/PlusJakartaSans.ttf")
+                    .setFontVariationSettings("'wght' " + (isBold ? 700 : 400))
+                    .setWeight(isBold ? 700 : 400)
+                    .build();
+        } catch (Exception ignored) { }
+        if (t == null) t = isBold ? android.graphics.Typeface.DEFAULT_BOLD : android.graphics.Typeface.DEFAULT;
+        if (isBold) bold = t; else regular = t;
+        return t;
+    }
+
+    /** Applies Plus Jakarta Sans to every text in the view tree, keeping bold where it was bold. */
+    static void applyFont(android.view.View v) {
+        if (v instanceof android.widget.TextView) {
+            android.widget.TextView tv = (android.widget.TextView) v;
+            android.graphics.Typeface cur = tv.getTypeface();
+            tv.setTypeface(font(v.getContext(), cur != null && cur.isBold()));
+        }
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) applyFont(g.getChildAt(i));
+        }
+    }
+
     static int dp(Context c, float v) {
         return (int) (v * c.getResources().getDisplayMetrics().density);
     }

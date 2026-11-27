@@ -103,6 +103,7 @@ public class PlaylistActivity extends Activity {
         root.addView(Ui.controlsRow(this, playButton, repeatButton), ctrlLp);
 
         setContentView(root);
+        Ui.applyFont(root);
         rebuild();
         handler.post(ticker);
     }
@@ -112,6 +113,7 @@ public class PlaylistActivity extends Activity {
     private void rebuild() {
         listBox.removeAllViews();
         for (int i = 0; i < items.size(); i++) listBox.addView(makeRow());
+        Ui.applyFont(listBox);
         refreshRows();
     }
 
@@ -128,7 +130,7 @@ public class PlaylistActivity extends Activity {
             String n = AlarmScheduler.fileName(this, u);
             name.setText(n == null ? "Unknown file" : n);
             boolean isPlaying = u.equals(playing);
-            name.setTypeface(isPlaying ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            name.setTypeface(Ui.font(this, isPlaying));
             name.setTextColor(Color.WHITE);
             bar.setVisibility(isPlaying ? View.VISIBLE : View.INVISIBLE);
             if (!isPlaying) bar.setFraction(0);

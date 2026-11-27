@@ -134,6 +134,7 @@ public class AlarmSettingsActivity extends Activity {
         col.addView(ok, new LinearLayout.LayoutParams(dp(200), dp(60)));
 
         setContentView(col);
+        Ui.applyFont(col);
         updateFile();
     }
 

@@ -140,6 +140,23 @@ public class MainActivity extends Activity {
         root.addView(alarmCorner, cornerLp);
         root.addView(playlistIcon, plLp);
         setContentView(root);
+        Ui.applyFont(root);
+
+        // --- Launch screen with the app name ---
+        if (savedInstanceState == null) {
+            TextView splash = new TextView(this);
+            splash.setText("OratiO");
+            splash.setTextSize(46);
+            splash.setTextColor(Color.WHITE);
+            splash.setGravity(Gravity.CENTER);
+            splash.setBackgroundColor(Color.BLACK);
+            splash.setClickable(true);
+            splash.setTypeface(Ui.font(this, true));
+            root.addView(splash, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+            splash.animate().alpha(0f).setStartDelay(1000).setDuration(450)
+                    .withEndAction(() -> root.removeView(splash));
+        }
 
         updateTrack();
         updatePlayIcon();

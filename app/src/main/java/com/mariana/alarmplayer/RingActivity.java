@@ -69,6 +69,7 @@ public class RingActivity extends Activity {
         col.addView(stop, new LinearLayout.LayoutParams(size, size));
 
         setContentView(col);
+        Ui.applyFont(col);
 
         IntentFilter f = new IntentFilter(AlarmService.BROADCAST_STOPPED);
         if (Build.VERSION.SDK_INT >= 33) {
