@@ -83,7 +83,9 @@ public class PlaylistActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         addButton = Ui.outlineButton(this, "");
-        addButton.setOnClickListener(v -> pick(PICK_ADD));
+        addButton.setOnClickListener(v -> {
+            if (items.size() >= MAX) showLimitDialog(); else pick(PICK_ADD);
+        });
         LinearLayout.LayoutParams addLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         addLp.topMargin = dp(20);
@@ -100,7 +102,9 @@ public class PlaylistActivity extends Activity {
             repeat = !repeat;
             AlarmScheduler.prefs(this).edit().putBoolean("pl_repeat", repeat).apply();
             Ui.tintRepeat(repeatButton, repeat);
-            Toast.makeText(this, repeat ? "Repeat on" : "Repeat off", Toast.LENGTH_SHORT).show();
+            // Repeat here always means: loop the whole playlist, not a single file
+            Toast.makeText(this, repeat ? "Repeat playlist on" : "Repeat playlist off",
+                    Toast.LENGTH_SHORT).show();
         });
         Ui.tintRepeat(repeatButton, repeat);
         LinearLayout.LayoutParams ctrlLp = new LinearLayout.LayoutParams(
@@ -108,8 +112,28 @@ public class PlaylistActivity extends Activity {
         ctrlLp.topMargin = dp(16);
         root.addView(Ui.controlsRow(this, playButton, repeatButton), ctrlLp);
 
-        setContentView(root);
-        Ui.applyFont(root);
+        // --- Back button in the top-left corner ---
+        android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
+        frame.setBackgroundColor(Color.BLACK);
+        frame.addView(root, new android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT));
+        ImageButton back = new ImageButton(this);
+        back.setImageResource(R.drawable.ic_back);
+        back.setImageTintList(ColorStateList.valueOf(Color.WHITE));
+        back.setBackground(null);
+        back.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        back.setPadding(dp(10), dp(10), dp(10), dp(10));
+        back.setContentDescription("Back");
+        back.setOnClickListener(v -> finish());
+        android.widget.FrameLayout.LayoutParams backLp = new android.widget.FrameLayout.LayoutParams(
+                dp(52), dp(52), Gravity.TOP | Gravity.START);
+        backLp.topMargin = dp(28);
+        backLp.leftMargin = dp(8);
+        frame.addView(back, backLp);
+
+        setContentView(frame);
+        Ui.applyFont(frame);
         rebuild();
         handler.post(ticker);
     }
@@ -143,7 +167,6 @@ public class PlaylistActivity extends Activity {
             if (!isPlaying) bar.setFraction(0);
         }
         addButton.setText(items.isEmpty() ? "Add file" : "Add one more file");
-        addButton.setVisibility(items.size() >= MAX ? View.GONE : View.VISIBLE);
     }
 
     /** One playlist item: the row with handle/number/name/menu, and a thin progress line under it. */
@@ -313,6 +336,15 @@ public class PlaylistActivity extends Activity {
         pm.show();
     }
 
+    /** Black dialog shown when the user tries to go over 20 files. */
+    private void showLimitDialog() {
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Playlist limit reached")
+                .setMessage("A playlist can hold up to " + MAX + " files.")
+                .setPositiveButton("OK", null)
+                .show();
+    }
+
     private void pick(int code) {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
@@ -351,9 +383,7 @@ public class PlaylistActivity extends Activity {
             for (Uri u : picked) {
                 if (items.size() < MAX) items.add(new Entry(u)); else skipped++;
             }
-            if (skipped > 0) {
-                Toast.makeText(this, "Maximum is " + MAX + " files", Toast.LENGTH_LONG).show();
-            }
+            if (skipped > 0) showLimitDialog();
         }
         save();
         rebuild();
