@@ -23,6 +23,17 @@ public class AlarmService extends Service {
     private static final long MAX_RING_MS = 10 * 60 * 1000;
 
     private MediaPlayer player;
+    private static AlarmService running;
+
+    /** Where the alarm sound is now (ms), so the main screen can continue from there. */
+    static int currentPositionMs() {
+        AlarmService s = running;
+        try {
+            return (s != null && s.player != null) ? s.player.getCurrentPosition() : 0;
+        } catch (IllegalStateException e) {
+            return 0;
+        }
+    }
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     @Override
@@ -46,7 +57,13 @@ public class AlarmService extends Service {
                 .setContentText(AlarmScheduler.timeText(this))
                 .setCategory(Notification.CATEGORY_ALARM)
                 .setFullScreenIntent(full, true)
-                .setContentIntent(full)
+                .setContentIntent(PendingIntent.getActivity(this, 5,
+                        new Intent(this, MainActivity.class)
+                                .setAction(MainActivity.ACTION_FROM_ALARM)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                                        | Intent.FLAG_ACTIVITY_SINGLE_TOP
+                                        | Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
                 .setOngoing(true)
                 .addAction(new Notification.Action.Builder(
                         Icon.createWithResource(this, R.drawable.ic_alarm), "Stop", stop).build())
@@ -58,6 +75,7 @@ public class AlarmService extends Service {
             startForeground(1, n);
         }
 
+        running = this;
         startSound();
         handler.removeCallbacksAndMessages(null);
         handler.postDelayed(this::stopSelf, MAX_RING_MS);
@@ -92,6 +110,7 @@ public class AlarmService extends Service {
 
     @Override
     public void onDestroy() {
+        if (running == this) running = null;
         handler.removeCallbacksAndMessages(null);
         if (player != null) { player.release(); player = null; }
         stopForeground(true);

@@ -27,6 +27,7 @@ import android.widget.Toast;
 /** Main screen: black player. */
 public class MainActivity extends Activity {
     private static final int PICK_FILE = 1;
+    static final String ACTION_FROM_ALARM = "com.mariana.alarmplayer.FROM_ALARM";
 
     private TextView trackName, alarmTime;
     private Button loadButton;
@@ -199,7 +200,7 @@ public class MainActivity extends Activity {
         Ui.applyFont(root);
 
         // --- Launch screen with the app name ---
-        if (savedInstanceState == null) {
+        if (savedInstanceState == null && !ACTION_FROM_ALARM.equals(getIntent().getAction())) {
             TextView splash = new TextView(this);
             splash.setText("OratiO");
             splash.setTextSize(46);
@@ -218,6 +219,33 @@ public class MainActivity extends Activity {
         updatePlayIcon();
         updateRepeat();
         handler.post(ticker);
+        if (savedInstanceState == null) handleAlarmTap(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        handleAlarmTap(intent);
+    }
+
+    /** Tapped the alarm notification: stop ringing and keep playing the same file here. */
+    private void handleAlarmTap(Intent intent) {
+        if (intent == null || !ACTION_FROM_ALARM.equals(intent.getAction())) return;
+        intent.setAction(null);
+        int pos = AlarmService.currentPositionMs();
+        startService(new Intent(this, AlarmService.class).setAction(AlarmService.ACTION_STOP));
+        String alarmFile = AlarmScheduler.prefs(this).getString("alarm_file", null);
+        if (alarmFile == null) return; // default alarm sound: just stop it
+        fileUri = Uri.parse(alarmFile);
+        AlarmScheduler.prefs(this).edit().putString("file", alarmFile).apply();
+        releasePlayer();
+        updateTrack();
+        if (player != null) {
+            player.seekTo(pos);
+            player.setLooping(repeat);
+            player.start();
+            updatePlayIcon();
+        }
     }
 
     @Override
