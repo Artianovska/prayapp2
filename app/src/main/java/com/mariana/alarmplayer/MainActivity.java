@@ -76,11 +76,30 @@ public class MainActivity extends Activity {
         cornerLp.topMargin = dp(28);
         cornerLp.rightMargin = dp(8);
 
+        // --- Playlist icon in the top-left corner ---
+        ImageButton playlistIcon = new ImageButton(this);
+        playlistIcon.setImageResource(R.drawable.ic_playlist);
+        playlistIcon.setBackground(null);
+        playlistIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        playlistIcon.setPadding(dp(12), dp(12), dp(12), dp(12));
+        playlistIcon.setImageTintList(ColorStateList.valueOf(Color.WHITE));
+        playlistIcon.setOnClickListener(v -> {
+            if (player != null && player.isPlaying()) {
+                player.pause();
+                updatePlayIcon();
+            }
+            startActivity(new Intent(this, PlaylistActivity.class));
+        });
+        FrameLayout.LayoutParams plLp = new FrameLayout.LayoutParams(dp(52), dp(52),
+                Gravity.TOP | Gravity.START);
+        plLp.topMargin = dp(28);
+        plLp.leftMargin = dp(8);
+
         // --- Main column ---
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER_HORIZONTAL);
-        col.setPadding(dp(28), dp(120), dp(28), dp(56));
+        col.setPadding(dp(28), dp(120), dp(28), dp(40));
 
         trackName = new TextView(this);
         trackName.setTextSize(34);
@@ -101,19 +120,10 @@ public class MainActivity extends Activity {
         View spacer = new View(this);
         col.addView(spacer, new LinearLayout.LayoutParams(0, 0, 1f));
 
-        playButton = new ImageButton(this);
-        playButton.setBackground(Ui.circle(Color.WHITE));
-        playButton.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        playButton.setPadding(dp(30), dp(30), dp(30), dp(30));
-        playButton.setImageTintList(ColorStateList.valueOf(Color.BLACK));
+        playButton = Ui.playButton(this);
         playButton.setOnClickListener(v -> togglePlay());
-        col.addView(playButton, new LinearLayout.LayoutParams(dp(112), dp(112)));
 
-        repeatButton = new ImageButton(this);
-        repeatButton.setImageResource(R.drawable.ic_repeat);
-        repeatButton.setBackground(null);
-        repeatButton.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        repeatButton.setPadding(dp(10), dp(10), dp(10), dp(10));
+        repeatButton = Ui.repeatButton(this);
         repeatButton.setOnClickListener(v -> {
             repeat = !repeat;
             AlarmScheduler.prefs(this).edit().putBoolean("repeat", repeat).apply();
@@ -122,13 +132,13 @@ public class MainActivity extends Activity {
             Toast.makeText(this, repeat ? "Repeat on" : "Repeat off",
                     Toast.LENGTH_SHORT).show();
         });
-        LinearLayout.LayoutParams repLp = new LinearLayout.LayoutParams(dp(52), dp(52));
-        repLp.topMargin = dp(24);
-        col.addView(repeatButton, repLp);
+        col.addView(Ui.controlsRow(this, playButton, repeatButton), new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         root.addView(col, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         root.addView(alarmCorner, cornerLp);
+        root.addView(playlistIcon, plLp);
         setContentView(root);
 
         updateTrack();
@@ -218,7 +228,7 @@ public class MainActivity extends Activity {
     }
 
     private void updateRepeat() {
-        repeatButton.setImageTintList(ColorStateList.valueOf(repeat ? Color.WHITE : Ui.DIM));
+        Ui.tintRepeat(repeatButton, repeat);
     }
 
     private void releasePlayer() {

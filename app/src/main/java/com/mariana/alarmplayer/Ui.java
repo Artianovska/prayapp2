@@ -54,6 +54,48 @@ class Ui {
         return b;
     }
 
+    /** Big white round Play/Pause button. */
+    static android.widget.ImageButton playButton(Context c) {
+        android.widget.ImageButton b = new android.widget.ImageButton(c);
+        b.setBackground(circle(WHITE));
+        b.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        b.setPadding(dp(c, 30), dp(c, 30), dp(c, 30), dp(c, 30));
+        b.setImageTintList(android.content.res.ColorStateList.valueOf(Color.BLACK));
+        b.setImageResource(R.drawable.ic_play);
+        return b;
+    }
+
+    /** Small repeat toggle icon. */
+    static android.widget.ImageButton repeatButton(Context c) {
+        android.widget.ImageButton b = new android.widget.ImageButton(c);
+        b.setImageResource(R.drawable.ic_repeat);
+        b.setBackground(null);
+        b.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        b.setPadding(dp(c, 10), dp(c, 10), dp(c, 10), dp(c, 10));
+        return b;
+    }
+
+    static void tintRepeat(android.widget.ImageButton b, boolean on) {
+        b.setImageTintList(android.content.res.ColorStateList.valueOf(on ? WHITE : DIM));
+    }
+
+    /** Bottom row: Play in the center, Repeat right next to it on the right. */
+    static android.widget.LinearLayout controlsRow(Context c,
+            android.widget.ImageButton play, android.widget.ImageButton repeat) {
+        android.widget.LinearLayout row = new android.widget.LinearLayout(c);
+        row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER);
+        android.view.View balance = new android.view.View(c); // keeps Play centered
+        android.widget.LinearLayout.LayoutParams side =
+                new android.widget.LinearLayout.LayoutParams(dp(c, 52), dp(c, 52));
+        side.leftMargin = dp(c, 16);
+        side.rightMargin = dp(c, 16);
+        row.addView(balance, new android.widget.LinearLayout.LayoutParams(side));
+        row.addView(play, new android.widget.LinearLayout.LayoutParams(dp(c, 112), dp(c, 112)));
+        row.addView(repeat, side);
+        return row;
+    }
+
     /** Solid white rounded button with black text. */
     static Button solidButton(Context c, String text) {
         Button b = outlineButton(c, text);
