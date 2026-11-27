@@ -35,6 +35,26 @@ public class MainActivity extends Activity {
     private MediaPlayer player;
     private Uri fileUri;
     private boolean repeat;
+    private SeekLine seek;
+    private TextView curTime, totalTime;
+    private LinearLayout progressBlock;
+    private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    /** Updates the seek line and the current time while playing. */
+    private final Runnable ticker = new Runnable() {
+        @Override
+        public void run() {
+            if (player != null && !seek.isDragging()) {
+                try {
+                    int dur = player.getDuration();
+                    int pos = player.getCurrentPosition();
+                    if (dur > 0) seek.setFraction(pos / (float) dur);
+                    curTime.setText(fmt(pos));
+                } catch (IllegalStateException ignored) { }
+            }
+            handler.postDelayed(this, 250);
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -132,6 +152,42 @@ public class MainActivity extends Activity {
             Toast.makeText(this, repeat ? "Repeat on" : "Repeat off",
                     Toast.LENGTH_SHORT).show();
         });
+        // --- Seek line with current time and total length ---
+        progressBlock = new LinearLayout(this);
+        progressBlock.setOrientation(LinearLayout.VERTICAL);
+        seek = new SeekLine(this);
+        seek.setListener(new SeekLine.Listener() {
+            @Override public void onSeeking(float f) {
+                if (player != null) curTime.setText(fmt((int) (f * player.getDuration())));
+            }
+            @Override public void onSeek(float f) {
+                if (ensurePlayer()) {
+                    int ms = (int) (f * player.getDuration());
+                    player.seekTo(ms);
+                    curTime.setText(fmt(ms));
+                }
+            }
+        });
+        progressBlock.addView(seek, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(32)));
+        LinearLayout times = new LinearLayout(this);
+        times.setOrientation(LinearLayout.HORIZONTAL);
+        curTime = new TextView(this);
+        totalTime = new TextView(this);
+        for (TextView t : new TextView[]{curTime, totalTime}) {
+            t.setTextSize(12);
+            t.setTextColor(Color.WHITE);
+        }
+        times.addView(curTime);
+        times.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        times.addView(totalTime);
+        progressBlock.addView(times, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams pbLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        pbLp.bottomMargin = dp(20);
+        col.addView(progressBlock, pbLp);
+
         col.addView(Ui.controlsRow(this, playButton, repeatButton), new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
@@ -161,6 +217,7 @@ public class MainActivity extends Activity {
         updateTrack();
         updatePlayIcon();
         updateRepeat();
+        handler.post(ticker);
     }
 
     @Override
@@ -190,21 +247,7 @@ public class MainActivity extends Activity {
             updatePlayIcon();
             return;
         }
-        if (player == null) {
-            try {
-                player = new MediaPlayer();
-                player.setAudioAttributes(new AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
-                player.setDataSource(this, fileUri);
-                player.prepare();
-                player.setOnCompletionListener(mp -> updatePlayIcon());
-            } catch (Exception e) {
-                releasePlayer();
-                Toast.makeText(this, "Couldn't open this file", Toast.LENGTH_LONG).show();
-                return;
-            }
-        }
+        if (!ensurePlayer()) return;
         player.setLooping(repeat);
         player.start();
         updatePlayIcon();
@@ -226,6 +269,33 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Creates and prepares the player for the current file (without starting it). */
+    private boolean ensurePlayer() {
+        if (player != null) return true;
+        if (fileUri == null) return false;
+        try {
+            player = new MediaPlayer();
+            player.setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
+            player.setDataSource(this, fileUri);
+            player.prepare();
+            player.setOnCompletionListener(mp -> updatePlayIcon());
+            return true;
+        } catch (Exception e) {
+            releasePlayer();
+            Toast.makeText(this, "Couldn't open this file", Toast.LENGTH_LONG).show();
+            return false;
+        }
+    }
+
+    private static String fmt(int ms) {
+        int s = Math.max(0, ms) / 1000;
+        int h = s / 3600, m = (s % 3600) / 60, sec = s % 60;
+        return h > 0 ? String.format(java.util.Locale.US, "%d:%02d:%02d", h, m, sec)
+                : String.format(java.util.Locale.US, "%d:%02d", m, sec);
+    }
+
     private void updateTrack() {
         String name = AlarmScheduler.fileName(this, fileUri);
         if (name == null) {
@@ -236,6 +306,14 @@ public class MainActivity extends Activity {
             trackName.setText(name);
             trackName.setTextColor(Color.WHITE);
             loadButton.setText("Load another file");
+        }
+        // Show the seek line only when a file is chosen and readable
+        boolean ready = fileUri != null && ensurePlayer();
+        progressBlock.setVisibility(ready ? View.VISIBLE : View.GONE);
+        if (ready) {
+            seek.setFraction(0);
+            curTime.setText(fmt(0));
+            totalTime.setText(fmt(player.getDuration()));
         }
     }
 
@@ -254,6 +332,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        handler.removeCallbacks(ticker);
         releasePlayer();
         super.onDestroy();
     }

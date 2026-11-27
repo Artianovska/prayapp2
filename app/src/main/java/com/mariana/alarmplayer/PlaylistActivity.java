@@ -34,13 +34,19 @@ public class PlaylistActivity extends Activity {
     private static final int PICK_ADD = 1;
     private static final int PICK_REPLACE = 2;
 
-    private final List<Uri> items = new ArrayList<>();
+    /** One slot in the playlist. Compared by identity, so the same file can appear several times. */
+    static final class Entry {
+        final Uri uri;
+        Entry(Uri uri) { this.uri = uri; }
+    }
+
+    private final List<Entry> items = new ArrayList<>();
     private LinearLayout listBox;
     private ScrollView scroll;
     private Button addButton;
     private ImageButton playButton, repeatButton;
     private MediaPlayer player;
-    private Uri playing;
+    private Entry playing; // the exact slot that is playing
     private boolean repeat;
     private int replaceIndex = -1;
 
@@ -125,11 +131,12 @@ public class PlaylistActivity extends Activity {
             ProgressLine bar = (ProgressLine) item.getChildAt(1);
             TextView num = (TextView) line.getChildAt(1);
             TextView name = (TextView) line.getChildAt(2);
-            Uri u = items.get(i);
+            Entry entry = items.get(i);
+            Uri u = entry.uri;
             num.setText(String.valueOf(i + 1));
             String n = AlarmScheduler.fileName(this, u);
             name.setText(n == null ? "Unknown file" : n);
-            boolean isPlaying = u.equals(playing);
+            boolean isPlaying = entry == playing;
             name.setTypeface(Ui.font(this, isPlaying));
             name.setTextColor(Color.WHITE);
             bar.setVisibility(isPlaying ? View.VISIBLE : View.INVISIBLE);
@@ -296,8 +303,8 @@ public class PlaylistActivity extends Activity {
                 replaceIndex = idx;
                 pick(PICK_REPLACE);
             } else {
-                Uri removed = items.remove(idx);
-                if (removed.equals(playing)) stopPlayer();
+                Entry removed = items.remove(idx);
+                if (removed == playing) stopPlayer();
                 save();
                 rebuild();
             }
@@ -336,13 +343,13 @@ public class PlaylistActivity extends Activity {
         if (picked.isEmpty()) return;
 
         if (requestCode == PICK_REPLACE && replaceIndex >= 0 && replaceIndex < items.size()) {
-            Uri old = items.set(replaceIndex, picked.get(0));
-            if (old.equals(playing)) stopPlayer();
+            Entry old = items.set(replaceIndex, new Entry(picked.get(0)));
+            if (old == playing) stopPlayer();
             replaceIndex = -1;
         } else if (requestCode == PICK_ADD) {
             int skipped = 0;
             for (Uri u : picked) {
-                if (items.size() < MAX) items.add(u); else skipped++;
+                if (items.size() < MAX) items.add(new Entry(u)); else skipped++;
             }
             if (skipped > 0) {
                 Toast.makeText(this, "Maximum is " + MAX + " files", Toast.LENGTH_LONG).show();
@@ -376,7 +383,7 @@ public class PlaylistActivity extends Activity {
             player.setAudioAttributes(new AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
-            player.setDataSource(this, playing);
+            player.setDataSource(this, playing.uri);
             player.prepare();
             player.setOnCompletionListener(mp -> next());
             player.start();
@@ -420,13 +427,13 @@ public class PlaylistActivity extends Activity {
         items.clear();
         try {
             JSONArray a = new JSONArray(AlarmScheduler.prefs(this).getString("playlist", "[]"));
-            for (int i = 0; i < a.length(); i++) items.add(Uri.parse(a.getString(i)));
+            for (int i = 0; i < a.length(); i++) items.add(new Entry(Uri.parse(a.getString(i))));
         } catch (Exception ignored) { }
     }
 
     private void save() {
         JSONArray a = new JSONArray();
-        for (Uri u : items) a.put(u.toString());
+        for (Entry e : items) a.put(e.uri.toString());
         AlarmScheduler.prefs(this).edit().putString("playlist", a.toString()).apply();
     }
 
