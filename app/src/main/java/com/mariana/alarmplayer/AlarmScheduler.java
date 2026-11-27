@@ -74,3 +74,24 @@ public class AlarmScheduler {
         NotificationChannel ch = new NotificationChannel(CHANNEL_ID, "Alarm",
                 NotificationManager.IMPORTANCE_HIGH);
         ch.setSound(null, null); // the service plays the chosen file itself
+        ch.enableVibration(true);
+        nm.createNotificationChannel(ch);
+    }
+
+    /** File name without extension, for display. */
+    static String fileName(Context c, Uri uri) {
+        if (uri == null) return null;
+        String name = uri.getLastPathSegment();
+        try (Cursor cur = c.getContentResolver().query(uri, null, null, null, null)) {
+            if (cur != null && cur.moveToFirst()) {
+                int idx = cur.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (idx >= 0) name = cur.getString(idx);
+            }
+        } catch (Exception ignored) { }
+        if (name != null) {
+            int dot = name.lastIndexOf('.');
+            if (dot > 0) name = name.substring(0, dot);
+        }
+        return name;
+    }
+}

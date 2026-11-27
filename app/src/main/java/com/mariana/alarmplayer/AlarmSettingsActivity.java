@@ -104,3 +104,78 @@ public class AlarmSettingsActivity extends Activity {
         col.addView(onSwitch, swLp);
 
         // Android 14+: permission to show the alarm full screen
+        if (Build.VERSION.SDK_INT >= 34) {
+            NotificationManager nm = getSystemService(NotificationManager.class);
+            if (!nm.canUseFullScreenIntent()) {
+                TextView hint = new TextView(this);
+                hint.setText("Allow full-screen alarm ›");
+                hint.setTextSize(14);
+                hint.setTextColor(Ui.GRAY);
+                hint.setPadding(0, dp(16), 0, 0);
+                hint.setOnClickListener(v -> startActivity(new Intent(
+                        Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                        Uri.parse("package:" + getPackageName()))));
+                col.addView(hint);
+            }
+        }
+
+        View spacer = new View(this);
+        col.addView(spacer, new LinearLayout.LayoutParams(0, 0, 1f));
+
+        Button ok = Ui.solidButton(this, "OK");
+        ok.setOnClickListener(v -> {
+            AlarmScheduler.prefs(this).edit()
+                    .putString("alarm_file", alarmUri == null ? null : alarmUri.toString())
+                    .apply();
+            AlarmScheduler.save(this, hourPicker.getValue(), minutePicker.getValue(),
+                    onSwitch.isChecked());
+            finish();
+        });
+        col.addView(ok, new LinearLayout.LayoutParams(dp(200), dp(60)));
+
+        setContentView(col);
+        updateFile();
+    }
+
+    private NumberPicker picker(int max, int value) {
+        NumberPicker np = new NumberPicker(this);
+        np.setMinValue(0);
+        np.setMaxValue(max);
+        String[] labels = new String[max + 1];
+        for (int i = 0; i <= max; i++) labels[i] = String.format(Locale.US, "%02d", i);
+        np.setDisplayedValues(labels);
+        np.setValue(value);
+        np.setDescendantFocusability(NumberPicker.FOCUS_BLOCK_DESCENDANTS);
+        if (Build.VERSION.SDK_INT >= 29) {
+            np.setTextSize(dp(34));
+            np.setTextColor(Color.WHITE);
+        }
+        return np;
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == PICK_ALARM_FILE && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            alarmUri = data.getData();
+            try {
+                getContentResolver().takePersistableUriPermission(alarmUri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (Exception ignored) { }
+            updateFile();
+        }
+    }
+
+    private void updateFile() {
+        String name = AlarmScheduler.fileName(this, alarmUri);
+        fileText.setText(name == null ? "Default alarm sound" : name);
+        fileButton.setText(name == null ? "Choose file" : "Choose another file");
+    }
+
+    private LinearLayout.LayoutParams wrap() {
+        return new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+
+    private int dp(float v) { return Ui.dp(this, v); }
+}

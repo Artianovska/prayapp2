@@ -57,3 +57,179 @@ public class MainActivity extends Activity {
         root.setBackgroundColor(Color.BLACK);
 
         // --- Alarm icon in the top-right corner ---
+        LinearLayout alarmCorner = new LinearLayout(this);
+        alarmCorner.setOrientation(LinearLayout.HORIZONTAL);
+        alarmCorner.setGravity(Gravity.CENTER_VERTICAL);
+        alarmCorner.setPadding(dp(12), dp(12), dp(12), dp(12));
+        alarmTime = new TextView(this);
+        alarmTime.setTextSize(14);
+        alarmTime.setPadding(0, 0, dp(8), 0);
+        alarmCorner.addView(alarmTime);
+        alarmIcon = new ImageView(this);
+        alarmIcon.setImageResource(R.drawable.ic_alarm);
+        alarmCorner.addView(alarmIcon, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        alarmCorner.setOnClickListener(v ->
+                startActivity(new Intent(this, AlarmSettingsActivity.class)));
+        FrameLayout.LayoutParams cornerLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.END);
+        cornerLp.topMargin = dp(28);
+        cornerLp.rightMargin = dp(8);
+
+        // --- Main column ---
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(Gravity.CENTER_HORIZONTAL);
+        col.setPadding(dp(28), dp(120), dp(28), dp(56));
+
+        trackName = new TextView(this);
+        trackName.setTextSize(34);
+        trackName.setTypeface(Typeface.DEFAULT_BOLD);
+        trackName.setGravity(Gravity.CENTER);
+        trackName.setMaxLines(3);
+        trackName.setEllipsize(TextUtils.TruncateAt.END);
+        col.addView(trackName, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        loadButton = Ui.outlineButton(this, "");
+        loadButton.setOnClickListener(v -> pickFile());
+        LinearLayout.LayoutParams loadLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        loadLp.topMargin = dp(28);
+        col.addView(loadButton, loadLp);
+
+        View spacer = new View(this);
+        col.addView(spacer, new LinearLayout.LayoutParams(0, 0, 1f));
+
+        playButton = new ImageButton(this);
+        playButton.setBackground(Ui.circle(Color.WHITE));
+        playButton.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        playButton.setPadding(dp(30), dp(30), dp(30), dp(30));
+        playButton.setImageTintList(ColorStateList.valueOf(Color.BLACK));
+        playButton.setOnClickListener(v -> togglePlay());
+        col.addView(playButton, new LinearLayout.LayoutParams(dp(112), dp(112)));
+
+        repeatButton = new ImageButton(this);
+        repeatButton.setImageResource(R.drawable.ic_repeat);
+        repeatButton.setBackground(null);
+        repeatButton.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        repeatButton.setPadding(dp(10), dp(10), dp(10), dp(10));
+        repeatButton.setOnClickListener(v -> {
+            repeat = !repeat;
+            AlarmScheduler.prefs(this).edit().putBoolean("repeat", repeat).apply();
+            if (player != null) player.setLooping(repeat);
+            updateRepeat();
+            Toast.makeText(this, repeat ? "Repeat on" : "Repeat off",
+                    Toast.LENGTH_SHORT).show();
+        });
+        LinearLayout.LayoutParams repLp = new LinearLayout.LayoutParams(dp(52), dp(52));
+        repLp.topMargin = dp(24);
+        col.addView(repeatButton, repLp);
+
+        root.addView(col, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        root.addView(alarmCorner, cornerLp);
+        setContentView(root);
+
+        updateTrack();
+        updatePlayIcon();
+        updateRepeat();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        boolean on = AlarmScheduler.isOn(this);
+        alarmTime.setText(on ? AlarmScheduler.timeText(this) : "");
+        alarmTime.setTextColor(Ui.GRAY);
+        alarmIcon.setImageTintList(ColorStateList.valueOf(on ? Color.WHITE : Ui.GRAY));
+    }
+
+    private void pickFile() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"audio/*", "video/*"});
+        startActivityForResult(i, PICK_FILE);
+    }
+
+    private void togglePlay() {
+        if (fileUri == null) {
+            pickFile();
+            return;
+        }
+        if (player != null && player.isPlaying()) {
+            player.pause();
+            updatePlayIcon();
+            return;
+        }
+        if (player == null) {
+            try {
+                player = new MediaPlayer();
+                player.setAudioAttributes(new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
+                player.setDataSource(this, fileUri);
+                player.prepare();
+                player.setOnCompletionListener(mp -> updatePlayIcon());
+            } catch (Exception e) {
+                releasePlayer();
+                Toast.makeText(this, "Couldn't open this file", Toast.LENGTH_LONG).show();
+                return;
+            }
+        }
+        player.setLooping(repeat);
+        player.start();
+        updatePlayIcon();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == PICK_FILE && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            fileUri = data.getData();
+            try {
+                getContentResolver().takePersistableUriPermission(fileUri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (Exception ignored) { }
+            AlarmScheduler.prefs(this).edit().putString("file", fileUri.toString()).apply();
+            releasePlayer();
+            updateTrack();
+            updatePlayIcon();
+        }
+    }
+
+    private void updateTrack() {
+        String name = AlarmScheduler.fileName(this, fileUri);
+        if (name == null) {
+            trackName.setText("No track");
+            trackName.setTextColor(Ui.GRAY);
+            loadButton.setText("Add file");
+        } else {
+            trackName.setText(name);
+            trackName.setTextColor(Color.WHITE);
+            loadButton.setText("Load another file");
+        }
+    }
+
+    private void updatePlayIcon() {
+        boolean playing = player != null && player.isPlaying();
+        playButton.setImageResource(playing ? R.drawable.ic_pause : R.drawable.ic_play);
+    }
+
+    private void updateRepeat() {
+        repeatButton.setImageTintList(ColorStateList.valueOf(repeat ? Color.WHITE : Ui.DIM));
+    }
+
+    private void releasePlayer() {
+        if (player != null) { player.release(); player = null; }
+    }
+
+    @Override
+    protected void onDestroy() {
+        releasePlayer();
+        super.onDestroy();
+    }
+
+    private int dp(float v) { return Ui.dp(this, v); }
+}
