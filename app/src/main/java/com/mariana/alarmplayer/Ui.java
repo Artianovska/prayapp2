@@ -15,23 +15,21 @@ class Ui {
 
     private static android.graphics.Typeface regular, bold;
 
-    /** Plus Jakarta Sans (regular or bold), loaded from assets; falls back to the system font. */
+    /** Syne (regular or bold) from assets; falls back to the system font. */
     static android.graphics.Typeface font(Context c, boolean isBold) {
         if (isBold && bold != null) return bold;
         if (!isBold && regular != null) return regular;
         android.graphics.Typeface t = null;
         try {
-            t = new android.graphics.Typeface.Builder(c.getAssets(), "fonts/PlusJakartaSans.ttf")
-                    .setFontVariationSettings("'wght' " + (isBold ? 700 : 400))
-                    .setWeight(isBold ? 700 : 400)
-                    .build();
+            t = android.graphics.Typeface.createFromAsset(c.getAssets(),
+                    isBold ? "fonts/Syne-Bold.ttf" : "fonts/Syne-Regular.ttf");
         } catch (Exception ignored) { }
         if (t == null) t = isBold ? android.graphics.Typeface.DEFAULT_BOLD : android.graphics.Typeface.DEFAULT;
         if (isBold) bold = t; else regular = t;
         return t;
     }
 
-    /** Applies Plus Jakarta Sans to every text in the view tree, keeping bold where it was bold. */
+    /** Applies Syne to every text in the view tree, keeping bold where it was bold. */
     static void applyFont(android.view.View v) {
         if (v instanceof android.widget.TextView) {
             android.widget.TextView tv = (android.widget.TextView) v;
