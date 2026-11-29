@@ -310,12 +310,12 @@ public class MainActivity extends Activity {
             player.setWakeMode(this, android.os.PowerManager.PARTIAL_WAKE_LOCK);
             player.setDataSource(this, fileUri);
             player.prepare();
-            // Repeat is done by hand: restart from 0 on completion.
-            // (setLooping can drop the sound on some files after the first loop.)
+            // Repeat: rebuild the player and start the file from the beginning.
+            // seekTo(0)+start() right after completion leaves some MP3s silent
+            // (time keeps running, no sound) until the next manual seek.
             player.setOnCompletionListener(mp -> {
                 if (repeat) {
-                    mp.seekTo(0);
-                    mp.start();
+                    handler.post(this::restartFromBeginning);
                 } else {
                     updatePlayIcon();
                     PlaybackService.stop(this);
@@ -327,6 +327,16 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "Couldn't open this file", Toast.LENGTH_LONG).show();
             return false;
         }
+    }
+
+    /** Fresh player, position 0, play — used for endless repeat. */
+    private void restartFromBeginning() {
+        releasePlayer();
+        if (!ensurePlayer()) { updatePlayIcon(); PlaybackService.stop(this); return; }
+        player.start();
+        seek.setFraction(0);
+        curTime.setText(fmt(0));
+        updatePlayIcon();
     }
 
     private static String fmt(int ms) {
