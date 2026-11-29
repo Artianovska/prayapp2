@@ -395,8 +395,10 @@ public class PlaylistActivity extends Activity {
         if (items.isEmpty()) { pick(PICK_ADD); return; }
         if (player != null && player.isPlaying()) {
             player.pause();
+            PlaybackService.stop(this);
         } else if (player != null) {
             player.start();
+            PlaybackService.start(this, AlarmScheduler.fileName(this, playing.uri));
         } else {
             int i = playing == null ? -1 : items.indexOf(playing);
             startTrack(i < 0 ? 0 : i);
@@ -413,10 +415,12 @@ public class PlaylistActivity extends Activity {
             player.setAudioAttributes(new AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
+            player.setWakeMode(this, android.os.PowerManager.PARTIAL_WAKE_LOCK);
             player.setDataSource(this, playing.uri);
             player.prepare();
             player.setOnCompletionListener(mp -> next());
             player.start();
+            PlaybackService.start(this, AlarmScheduler.fileName(this, playing.uri));
         } catch (Exception e) {
             releasePlayer();
             playing = null;
@@ -437,6 +441,7 @@ public class PlaylistActivity extends Activity {
 
     private void stopPlayer() {
         releasePlayer();
+        PlaybackService.stop(this);
         playing = null;
         refreshRows();
         updatePlayIcon();
@@ -471,6 +476,7 @@ public class PlaylistActivity extends Activity {
     protected void onDestroy() {
         handler.removeCallbacks(ticker);
         releasePlayer();
+        PlaybackService.stop(this);
         super.onDestroy();
     }
 

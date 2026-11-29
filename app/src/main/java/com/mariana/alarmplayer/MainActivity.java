@@ -108,6 +108,7 @@ public class MainActivity extends Activity {
             if (player != null && player.isPlaying()) {
                 player.pause();
                 updatePlayIcon();
+                PlaybackService.stop(this);
             }
             startActivity(new Intent(this, PlaylistActivity.class));
         });
@@ -148,7 +149,6 @@ public class MainActivity extends Activity {
         repeatButton.setOnClickListener(v -> {
             repeat = !repeat;
             AlarmScheduler.prefs(this).edit().putBoolean("repeat", repeat).apply();
-            if (player != null) player.setLooping(repeat);
             updateRepeat();
             Toast.makeText(this, repeat ? "Repeat on" : "Repeat off",
                     Toast.LENGTH_SHORT).show();
@@ -242,8 +242,8 @@ public class MainActivity extends Activity {
         updateTrack();
         if (player != null) {
             player.seekTo(pos);
-            player.setLooping(repeat);
             player.start();
+            PlaybackService.start(this, trackName.getText().toString());
             updatePlayIcon();
         }
     }
@@ -273,11 +273,12 @@ public class MainActivity extends Activity {
         if (player != null && player.isPlaying()) {
             player.pause();
             updatePlayIcon();
+            PlaybackService.stop(this);
             return;
         }
         if (!ensurePlayer()) return;
-        player.setLooping(repeat);
         player.start();
+        PlaybackService.start(this, trackName.getText().toString());
         updatePlayIcon();
     }
 
@@ -306,9 +307,20 @@ public class MainActivity extends Activity {
             player.setAudioAttributes(new AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
+            player.setWakeMode(this, android.os.PowerManager.PARTIAL_WAKE_LOCK);
             player.setDataSource(this, fileUri);
             player.prepare();
-            player.setOnCompletionListener(mp -> updatePlayIcon());
+            // Repeat is done by hand: restart from 0 on completion.
+            // (setLooping can drop the sound on some files after the first loop.)
+            player.setOnCompletionListener(mp -> {
+                if (repeat) {
+                    mp.seekTo(0);
+                    mp.start();
+                } else {
+                    updatePlayIcon();
+                    PlaybackService.stop(this);
+                }
+            });
             return true;
         } catch (Exception e) {
             releasePlayer();
@@ -362,6 +374,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         handler.removeCallbacks(ticker);
         releasePlayer();
+        PlaybackService.stop(this);
         super.onDestroy();
     }
 
