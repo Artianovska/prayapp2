@@ -973,21 +973,70 @@ public class MainActivity extends Activity {
                 body.setMaxLines(collapsed ? Integer.MAX_VALUE : 2);
                 body.setEllipsize(collapsed ? null : TextUtils.TruncateAt.END);
             });
-            item.setOnLongClickListener(v -> {
-                new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                        .setTitle("Delete this note?")
-                        .setPositiveButton("Delete", (d, w) -> {
-                            notes.remove(n);
-                            save();
-                            renderArchive();
-                        })
-                        .setNegativeButton("Cancel", null)
-                        .show();
-                return true;
-            });
+            item.setOnLongClickListener(v -> { noteActions(n); return true; });
             archiveBox.addView(item);
             archiveBox.addView(hairline());
         }
+    }
+
+    private void noteActions(Note n) {
+        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setItems(new String[]{"Edit", "Delete"}, (d, which) -> {
+                    if (which == 0) editNote(n); else deleteNote(n);
+                })
+                .show();
+    }
+
+    private void editNote(Note n) {
+        EditText e = new EditText(this);
+        e.setText(n.text);
+        e.setTextColor(WHITE);
+        e.setTextSize(17);
+        e.setTypeface(regular);
+        e.setLineSpacing(0, 1.2f);
+        e.setGravity(Gravity.TOP | Gravity.START);
+        e.setInputType(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        e.setSingleLine(false);
+        e.setMinLines(4);
+        e.setMaxLines(14);
+        e.setVerticalScrollBarEnabled(true);
+        e.setSelection(e.getText().length());
+        FrameLayout box = new FrameLayout(this);
+        box.setPadding(dp(24), dp(8), dp(24), 0);
+        box.addView(e);
+        AlertDialog dlg = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Edit note")
+                .setView(box)
+                .setPositiveButton("Save", (d, w) -> {
+                    String t = e.getText().toString().trim();
+                    if (t.isEmpty()) {
+                        Toast.makeText(this, "Note is empty — not saved", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    n.text = t;
+                    save();
+                    renderArchive();
+                })
+                .setNegativeButton("Cancel", null)
+                .create();
+        dlg.getWindow().setSoftInputMode(
+                android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        dlg.show();
+        e.requestFocus();
+    }
+
+    private void deleteNote(Note n) {
+        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Delete this note?")
+                .setPositiveButton("Delete", (d, w) -> {
+                    notes.remove(n);
+                    save();
+                    renderArchive();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private static String dayTitle(long millis) {
