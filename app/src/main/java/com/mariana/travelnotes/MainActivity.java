@@ -426,9 +426,19 @@ public class MainActivity extends Activity {
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
 
-        TextView t = text("Archive", 34, true, WHITE);
-        t.setPadding(dp(28), dp(56), dp(28), dp(16));
-        page.addView(t);
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(dp(28), dp(56), dp(16), dp(16));
+        head.addView(text("Archive", 34, true, WHITE), new LinearLayout.LayoutParams(0, -2, 1f));
+        ImageButton export = new ImageButton(this);
+        export.setImageResource(R.drawable.ic_download);
+        export.setImageTintList(ColorStateList.valueOf(WHITE));
+        export.setBackground(null);
+        export.setScaleType(ImageView.ScaleType.CENTER);
+        export.setOnClickListener(v -> chooseExport());
+        head.addView(export, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        page.addView(head);
 
         ScrollView sv = new ScrollView(this);
         archiveBox = new LinearLayout(this);
@@ -491,6 +501,107 @@ public class MainActivity extends Activity {
             l.setBackgroundColor(LINE);
             archiveBox.addView(l, new LinearLayout.LayoutParams(-1, 1));
         }
+    }
+
+    // ---------- export ----------
+
+    private static final int REQ_TXT = 11, REQ_PDF = 12;
+
+    private void chooseExport() {
+        if (notes.isEmpty()) {
+            Toast.makeText(this, "No notes to export", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Export archive")
+                .setItems(new String[]{"Text (.txt)", "PDF"}, (d, which) -> {
+                    boolean pdf = which == 1;
+                    String day = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+                    Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                    i.addCategory(Intent.CATEGORY_OPENABLE);
+                    i.setType(pdf ? "application/pdf" : "text/plain");
+                    i.putExtra(Intent.EXTRA_TITLE, "Travel Notes " + day + (pdf ? ".pdf" : ".txt"));
+                    startActivityForResult(i, pdf ? REQ_PDF : REQ_TXT);
+                })
+                .show();
+    }
+
+    @Override
+    protected void onActivityResult(int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        if (result != RESULT_OK || data == null || data.getData() == null) return;
+        if (code != REQ_TXT && code != REQ_PDF) return;
+        try (java.io.OutputStream out = getContentResolver().openOutputStream(data.getData())) {
+            if (code == REQ_TXT) writeTxt(out); else writePdf(out);
+            Toast.makeText(this, "Exported", Toast.LENGTH_SHORT).show();
+        } catch (Exception ex) {
+            Toast.makeText(this, "Export failed", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private List<Note> newestFirst() {
+        List<Note> sorted = new ArrayList<>(notes);
+        Collections.sort(sorted, (a, b) -> Long.compare(b.id, a.id));
+        return sorted;
+    }
+
+    private void writeTxt(java.io.OutputStream out) throws java.io.IOException {
+        SimpleDateFormat fmt = new SimpleDateFormat("EEE, MMM d, yyyy · h:mm a", Locale.US);
+        StringBuilder sb = new StringBuilder("TRAVEL NOTES\n\n");
+        for (Note n : newestFirst()) {
+            sb.append(fmt.format(new Date(n.id))).append('\n')
+              .append(n.text).append("\n\n—\n\n");
+        }
+        out.write(sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    private void writePdf(java.io.OutputStream out) throws java.io.IOException {
+        final int pageW = 595, pageH = 842, margin = 56;   // A4 in points
+        final int width = pageW - 2 * margin, height = pageH - 2 * margin;
+        SimpleDateFormat fmt = new SimpleDateFormat("EEE, MMM d, yyyy · h:mm a", Locale.US);
+
+        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
+        int s = sb.length();
+        sb.append("Travel Notes\n\n");
+        sb.setSpan(new android.text.style.AbsoluteSizeSpan(24), s, sb.length(), 0);
+        sb.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), s, sb.length(), 0);
+        for (Note n : newestFirst()) {
+            s = sb.length();
+            sb.append(fmt.format(new Date(n.id))).append('\n');
+            sb.setSpan(new android.text.style.AbsoluteSizeSpan(9), s, sb.length(), 0);
+            sb.setSpan(new android.text.style.ForegroundColorSpan(0xFF777777), s, sb.length(), 0);
+            sb.append(n.text).append("\n\n");
+        }
+
+        android.text.TextPaint paint = new android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(Color.BLACK);
+        paint.setTextSize(11);
+        paint.setTypeface(regular);
+        android.text.StaticLayout layout = android.text.StaticLayout.Builder
+                .obtain(sb, 0, sb.length(), paint, width)
+                .setLineSpacing(0, 1.3f)
+                .build();
+
+        android.graphics.pdf.PdfDocument doc = new android.graphics.pdf.PdfDocument();
+        int lines = layout.getLineCount(), start = 0, pageNo = 1;
+        while (start < lines) {
+            int top = layout.getLineTop(start);
+            int end = start;
+            while (end < lines && layout.getLineBottom(end) - top <= height) end++;
+            if (end == start) end = start + 1;
+            android.graphics.pdf.PdfDocument.Page page = doc.startPage(
+                    new android.graphics.pdf.PdfDocument.PageInfo.Builder(pageW, pageH, pageNo++).create());
+            android.graphics.Canvas c = page.getCanvas();
+            c.save();
+            c.translate(margin, margin - top);
+            c.clipRect(0, top, width, layout.getLineBottom(end - 1));
+            layout.draw(c);
+            c.restore();
+            doc.finishPage(page);
+            start = end;
+        }
+        doc.writeTo(out);
+        doc.close();
     }
 
     // ---------- small UI helpers ----------
