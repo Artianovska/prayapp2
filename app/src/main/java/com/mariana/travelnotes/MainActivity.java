@@ -53,7 +53,7 @@ public class MainActivity extends Activity {
     private static final int WHITE = Color.WHITE;
     private static final int GRAY = 0xFF8A8A8A;
     private static final int LINE = 0x33FFFFFF;
-    private static final int REQ_MIC = 7, REQ_TXT = 11, REQ_PDF = 12;
+    private static final int REQ_MIC = 7, REQ_TXT = 11, REQ_PDF = 12, REQ_SPEECH = 21;
 
     private static final String[] LANG_CODES = {"en-US", "ru-RU", "uk-UA"};
     private static final String[] LANG_LABELS = {"EN", "RU", "UA"};
@@ -213,8 +213,8 @@ public class MainActivity extends Activity {
         tabs.setOrientation(LinearLayout.HORIZONTAL);
         tabRecord = iconButton(R.drawable.ic_mic);
         tabArchive = iconButton(R.drawable.ic_archive);
-        tabs.addView(tabRecord, new LinearLayout.LayoutParams(0, dp(64), 1f));
         tabs.addView(tabArchive, new LinearLayout.LayoutParams(0, dp(64), 1f));
+        tabs.addView(tabRecord, new LinearLayout.LayoutParams(0, dp(64), 1f));
         bar.addView(tabs);
         tabBar = bar;
         root.addView(bar, new LinearLayout.LayoutParams(-1, -2));
@@ -236,7 +236,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
-        stopListening();
+        if (lang == 0) stopListening();
     }
 
     @Override
@@ -535,6 +535,7 @@ public class MainActivity extends Activity {
             return;
         }
         hideKeyboard();
+        if (lang != 0) { dialogDictation(); return; }
         if (recognizer == null) {
             recognizer = makeRecognizer();
             recognizer.setRecognitionListener(listener);
@@ -542,6 +543,27 @@ public class MainActivity extends Activity {
         listening = true;
         updateMic();
         listenOnce();
+    }
+
+    /** Russian / Ukrainian: Google's own speech window honours the language reliably. */
+    private void dialogDictation() {
+        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, LANG_CODES[lang]);
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, LANG_CODES[lang]);
+        i.putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, true);
+        i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+        i.putExtra(RecognizerIntent.EXTRA_PROMPT, lang == 1 ? "Говорите…" : "Говоріть…");
+        try {
+            startActivityForResult(i, REQ_SPEECH);
+            listening = true;
+            updateMic();
+        } catch (Exception ex) {
+            listening = false;
+            updateMic();
+            Toast.makeText(this, "Google speech is not available. Update the Google app.",
+                    Toast.LENGTH_LONG).show();
+        }
     }
 
     private void listenOnce() {
@@ -921,6 +943,19 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
+        if (code == REQ_SPEECH) {
+            ArrayList<String> l = data == null ? null
+                    : data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+            boolean got = result == RESULT_OK && l != null && !l.isEmpty();
+            if (got) append(l.get(0));
+            if (got && listening && lang != 0) {
+                handler.postDelayed(this::dialogDictation, 250);  // next phrase
+            } else {
+                listening = false;
+                updateMic();
+            }
+            return;
+        }
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         if (code != REQ_TXT && code != REQ_PDF) return;
         try (java.io.OutputStream out = getContentResolver().openOutputStream(data.getData())) {
