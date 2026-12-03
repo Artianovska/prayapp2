@@ -495,7 +495,8 @@ public class MainActivity extends Activity {
             micButton.setBackground(circle(WHITE, 0));
             micButton.setImageResource(R.drawable.ic_stop);
             micButton.setImageTintList(ColorStateList.valueOf(Color.BLACK));
-            statusText.setText("Listening…  tap to stop");
+            statusText.setText((recognizerOnDevice ? "Listening · on phone" : "Listening")
+                    + "…  tap to stop");
             statusText.setTextColor(WHITE);
         } else {
             micButton.setBackground(circle(Color.TRANSPARENT, 0x99FFFFFF));
@@ -540,7 +541,9 @@ public class MainActivity extends Activity {
         if (lang == 0) {
             startInApp(false);
         } else {
-            startOnDeviceOrFallback();
+            boolean device = android.os.Build.VERSION.SDK_INT >= 31
+                    && SpeechRecognizer.isOnDeviceRecognitionAvailable(this);
+            startInApp(device);
         }
     }
 
@@ -732,9 +735,12 @@ public class MainActivity extends Activity {
                     break;
                 case 12: // ERROR_LANGUAGE_NOT_SUPPORTED
                 case 13: // ERROR_LANGUAGE_UNAVAILABLE
-                    if (lang != 0) {   // model not usable: switch to Google's window
+                    if (recognizerOnDevice) {   // on-device model refused: try Google service in-app
+                        Toast.makeText(MainActivity.this, "Phone model said " + error
+                                + " for " + LANG_NAMES[lang] + ". Trying Google service…",
+                                Toast.LENGTH_LONG).show();
                         try { recognizer.cancel(); } catch (Exception ignored) { }
-                        dialogDictation();
+                        startInApp(false);
                         break;
                     }
                     listening = false;
