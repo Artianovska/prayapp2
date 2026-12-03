@@ -694,21 +694,33 @@ public class MainActivity extends Activity {
         for (Trip t : list) {
             List<Note> ns = notesOf(t.id);
             LinearLayout item = new LinearLayout(this);
-            item.setOrientation(LinearLayout.VERTICAL);
+            item.setOrientation(LinearLayout.HORIZONTAL);
+            item.setGravity(Gravity.CENTER_VERTICAL);
             item.setPadding(0, dp(20), 0, dp(20));
 
-            TextView name = text(t.name, 22, true, WHITE);
-            item.addView(name);
-
-            String meta = ns.size() + (ns.size() == 1 ? " note" : " notes");
-            if (!ns.isEmpty()) {
+            LinearLayout left = new LinearLayout(this);
+            left.setOrientation(LinearLayout.VERTICAL);
+            left.addView(text(t.name, 22, true, WHITE));
+            String meta;
+            if (ns.isEmpty()) {
+                meta = "No notes yet";
+            } else {
                 String first = fmt.format(new Date(ns.get(ns.size() - 1).id));
                 String last = fmt.format(new Date(ns.get(0).id));
-                meta += "  ·  " + (first.equals(last) ? first : first + " – " + last);
+                meta = first.equals(last) ? first : first + " – " + last;
             }
             TextView m = text(meta, 13, false, GRAY);
             m.setPadding(0, dp(6), 0, 0);
-            item.addView(m);
+            left.addView(m);
+            item.addView(left, new LinearLayout.LayoutParams(0, -2, 1f));
+
+            LinearLayout right = new LinearLayout(this);
+            right.setOrientation(LinearLayout.VERTICAL);
+            right.setGravity(Gravity.END);
+            right.setPadding(dp(16), 0, 0, 0);
+            right.addView(text(String.valueOf(ns.size()), 22, true, WHITE));
+            right.addView(text(ns.size() == 1 ? "note" : "notes", 13, false, GRAY));
+            item.addView(right);
 
             item.setOnClickListener(v -> { openTripId = t.id; renderArchive(); });
             item.setOnLongClickListener(v -> { tripActions(t); return true; });
