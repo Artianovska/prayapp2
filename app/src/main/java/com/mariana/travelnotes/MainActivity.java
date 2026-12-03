@@ -55,8 +55,9 @@ public class MainActivity extends Activity {
     private static final int LINE = 0x33FFFFFF;
     private static final int REQ_MIC = 7, REQ_TXT = 11, REQ_PDF = 12;
 
-    private static final String[] LANG_CODES = {"", "en-US", "ru-RU"};
-    private static final String[] LANG_LABELS = {"Auto", "EN", "RU"};
+    private static final String[] LANG_CODES = {"en-US", "ru-RU", "uk-UA"};
+    private static final String[] LANG_LABELS = {"EN", "RU", "UA"};
+    private static final String[] LANG_NAMES = {"English", "Русский", "Українська"};
 
     private Typeface regular, bold;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -135,7 +136,7 @@ public class MainActivity extends Activity {
             trips.add(t);
             for (Note n : notes) if (trip(n.trip) == null) n.trip = t.id;
         }
-        lang = prefs().getInt("lang", 0);
+        lang = prefs().getInt("lang2", 0);
         if (lang < 0 || lang >= LANG_CODES.length) lang = 0;
         currentTrip = prefs().getLong("current", -1);
         if (trip(currentTrip) == null) currentTrip = trips.isEmpty() ? -1 : newestTrips().get(0).id;
@@ -162,7 +163,7 @@ public class MainActivity extends Activity {
         prefs().edit()
                 .putString("trips", ta.toString())
                 .putString("notes", na.toString())
-                .putInt("lang", lang)
+                .putInt("lang2", lang)
                 .putLong("current", currentTrip)
                 .apply();
     }
@@ -376,12 +377,7 @@ public class MainActivity extends Activity {
         langToggle.setGravity(Gravity.CENTER);
         langToggle.setBackground(pill(Color.TRANSPARENT, 0x66FFFFFF));
         langToggle.setPadding(dp(14), dp(6), dp(14), dp(6));
-        langToggle.setOnClickListener(v -> {
-            lang = (lang + 1) % LANG_CODES.length;
-            langToggle.setText(LANG_LABELS[lang]);
-            save();
-            if (listening) { stopListening(); startListening(); }
-        });
+        langToggle.setOnClickListener(v -> chooseLanguage());
         LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(-2, -2);
         llp.leftMargin = dp(12);
         top.addView(langToggle, llp);
@@ -461,6 +457,37 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    private void chooseLanguage() {
+        String[] items = new String[LANG_NAMES.length];
+        for (int i = 0; i < items.length; i++) {
+            items[i] = (i == lang ? "●  " : "     ") + LANG_NAMES[i];
+        }
+        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Dictation language")
+                .setItems(items, (d, which) -> {
+                    boolean was = listening;
+                    stopListening();
+                    lang = which;
+                    langToggle.setText(LANG_LABELS[lang]);
+                    save();
+                    if (was) startListening();
+                })
+                .show();
+    }
+
+    /** Prefer Google's speech service: it knows Russian and Ukrainian, not only English. */
+    private SpeechRecognizer makeRecognizer() {
+        android.content.ComponentName google = new android.content.ComponentName(
+                "com.google.android.googlequicksearchbox",
+                "com.google.android.voicesearch.serviceapi.GoogleRecognitionService");
+        try {
+            getPackageManager().getServiceInfo(google, 0);
+            return SpeechRecognizer.createSpeechRecognizer(this, google);
+        } catch (Exception ex) {
+            return SpeechRecognizer.createSpeechRecognizer(this);
+        }
+    }
+
     private void updateMic() {
         if (listening) {
             micButton.setBackground(circle(WHITE, 0));
@@ -509,7 +536,7 @@ public class MainActivity extends Activity {
         }
         hideKeyboard();
         if (recognizer == null) {
-            recognizer = SpeechRecognizer.createSpeechRecognizer(this);
+            recognizer = makeRecognizer();
             recognizer.setRecognitionListener(listener);
         }
         listening = true;
@@ -523,9 +550,9 @@ public class MainActivity extends Activity {
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
         i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
         i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
-        if (!LANG_CODES[lang].isEmpty()) {
-            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, LANG_CODES[lang]);
-        }
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, LANG_CODES[lang]);
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, LANG_CODES[lang]);
+        i.putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, true);
         try {
             recognizer.startListening(i);
         } catch (Exception ex) {
@@ -596,9 +623,18 @@ public class MainActivity extends Activity {
                     break;
                 case SpeechRecognizer.ERROR_RECOGNIZER_BUSY:
                     if (recognizer != null) recognizer.destroy();
-                    recognizer = SpeechRecognizer.createSpeechRecognizer(MainActivity.this);
+                    recognizer = makeRecognizer();
                     recognizer.setRecognitionListener(this);
                     restartSoon();
+                    break;
+                case 12: // ERROR_LANGUAGE_NOT_SUPPORTED
+                case 13: // ERROR_LANGUAGE_UNAVAILABLE
+                    listening = false;
+                    updateMic();
+                    Toast.makeText(MainActivity.this,
+                            LANG_NAMES[lang] + " speech is not ready on this phone. Connect to the internet, "
+                                    + "or download it: Settings → Google → Voice → Offline speech recognition.",
+                            Toast.LENGTH_LONG).show();
                     break;
                 case SpeechRecognizer.ERROR_NETWORK:
                 case SpeechRecognizer.ERROR_NETWORK_TIMEOUT:
