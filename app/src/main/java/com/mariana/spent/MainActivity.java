@@ -204,8 +204,8 @@ public class MainActivity extends Activity {
         tabs.setOrientation(LinearLayout.HORIZONTAL);
         tabAdd = iconButton(R.drawable.ic_add);
         tabArchive = iconButton(R.drawable.ic_archive);
-        tabs.addView(tabAdd, new LinearLayout.LayoutParams(0, dp(64), 1f));
         tabs.addView(tabArchive, new LinearLayout.LayoutParams(0, dp(64), 1f));
+        tabs.addView(tabAdd, new LinearLayout.LayoutParams(0, dp(64), 1f));
         bar.addView(tabs);
         tabBar = bar;
         root.addView(bar, new LinearLayout.LayoutParams(-1, -2));
