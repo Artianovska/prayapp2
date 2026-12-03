@@ -1,0 +1,33 @@
+name: Build Travel Notes APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - run: gradle assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TravelNotes-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish APK to "voice-latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk TravelNotes.apk
+          gh release delete voice-latest --yes --cleanup-tag || true
+          gh release create voice-latest TravelNotes.apk --target ${{ github.sha }} --latest=false --title "Travel Notes — latest build" --notes "Built from ${{ github.sha }}"
