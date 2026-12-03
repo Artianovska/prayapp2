@@ -83,6 +83,8 @@ public class MainActivity extends Activity {
 
     // speech
     private SpeechRecognizer recognizer;
+    private boolean recognizerOnDevice = false;  // true: on-device model (RU/UA inside the app)
+    private boolean dialogMode = false;          // true: Google's speech window is in use
     private boolean listening = false;
     private int lang = 0;
 
@@ -236,7 +238,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
-        if (lang == 0) stopListening();
+        if (!dialogMode) stopListening();
     }
 
     @Override
@@ -535,14 +537,90 @@ public class MainActivity extends Activity {
             return;
         }
         hideKeyboard();
-        if (lang != 0) { dialogDictation(); return; }
-        if (recognizer == null) {
-            recognizer = makeRecognizer();
+        if (lang == 0) {
+            startInApp(false);
+        } else {
+            startOnDeviceOrFallback();
+        }
+    }
+
+    /** Continuous dictation inside the app, with the network service or the on-device model. */
+    private void startInApp(boolean onDevice) {
+        dialogMode = false;
+        if (recognizer == null || recognizerOnDevice != onDevice) {
+            if (recognizer != null) recognizer.destroy();
+            recognizer = onDevice && android.os.Build.VERSION.SDK_INT >= 31
+                    ? SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+                    : makeRecognizer();
+            recognizerOnDevice = onDevice;
             recognizer.setRecognitionListener(listener);
         }
         listening = true;
         updateMic();
         listenOnce();
+    }
+
+    /**
+     * RU / UA: use the phone's own speech model for that language, inside the app.
+     * If the model is missing, ask the phone to download it and use Google's window meanwhile.
+     */
+    private void startOnDeviceOrFallback() {
+        if (android.os.Build.VERSION.SDK_INT < 33
+                || !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+            dialogDictation();
+            return;
+        }
+        final String code = LANG_CODES[lang];
+        final String prefix = code.substring(0, 2);
+        final Intent probe = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        probe.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        probe.putExtra(RecognizerIntent.EXTRA_LANGUAGE, code);
+        final SpeechRecognizer checker = SpeechRecognizer.createOnDeviceSpeechRecognizer(this);
+        statusText.setText("Checking " + LANG_NAMES[lang] + " model…");
+        checker.checkRecognitionSupport(probe, getMainExecutor(),
+                new android.speech.RecognitionSupportCallback() {
+                    @Override
+                    public void onSupportResult(android.speech.RecognitionSupport sup) {
+                        checker.destroy();
+                        if (has(sup.getInstalledOnDeviceLanguages(), prefix)) {
+                            startInApp(true);
+                        } else if (has(sup.getPendingOnDeviceLanguages(), prefix)) {
+                            Toast.makeText(MainActivity.this, LANG_NAMES[lang]
+                                    + " model is still downloading. Using Google window for now.",
+                                    Toast.LENGTH_LONG).show();
+                            dialogDictation();
+                        } else if (has(sup.getSupportedOnDeviceLanguages(), prefix)) {
+                            try {
+                                SpeechRecognizer dl = SpeechRecognizer.createOnDeviceSpeechRecognizer(MainActivity.this);
+                                dl.triggerModelDownload(probe);
+                                handler.postDelayed(dl::destroy, 5000);
+                            } catch (Exception ignored) { }
+                            Toast.makeText(MainActivity.this, "Downloading " + LANG_NAMES[lang]
+                                    + " model to the phone. After that dictation works inside the app. "
+                                    + "Using Google window for now.", Toast.LENGTH_LONG).show();
+                            dialogDictation();
+                        } else {
+                            Toast.makeText(MainActivity.this, "This phone has no built-in "
+                                    + LANG_NAMES[lang] + " model. Using Google window.",
+                                    Toast.LENGTH_LONG).show();
+                            dialogDictation();
+                        }
+                    }
+
+                    @Override
+                    public void onError(int error) {
+                        checker.destroy();
+                        dialogDictation();
+                    }
+                });
+    }
+
+    private static boolean has(List<String> langs, String prefix) {
+        if (langs == null) return false;
+        for (String l : langs) {
+            if (l != null && l.toLowerCase(Locale.US).startsWith(prefix)) return true;
+        }
+        return false;
     }
 
     /** Russian / Ukrainian: Google's own speech window honours the language reliably. */
@@ -555,6 +633,7 @@ public class MainActivity extends Activity {
         i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
         i.putExtra(RecognizerIntent.EXTRA_PROMPT, lang == 1 ? "Говорите…" : "Говоріть…");
         try {
+            dialogMode = true;
             startActivityForResult(i, REQ_SPEECH);
             listening = true;
             updateMic();
@@ -645,12 +724,19 @@ public class MainActivity extends Activity {
                     break;
                 case SpeechRecognizer.ERROR_RECOGNIZER_BUSY:
                     if (recognizer != null) recognizer.destroy();
-                    recognizer = makeRecognizer();
+                    recognizer = recognizerOnDevice && android.os.Build.VERSION.SDK_INT >= 31
+                            ? SpeechRecognizer.createOnDeviceSpeechRecognizer(MainActivity.this)
+                            : makeRecognizer();
                     recognizer.setRecognitionListener(this);
                     restartSoon();
                     break;
                 case 12: // ERROR_LANGUAGE_NOT_SUPPORTED
                 case 13: // ERROR_LANGUAGE_UNAVAILABLE
+                    if (lang != 0) {   // model not usable: switch to Google's window
+                        try { recognizer.cancel(); } catch (Exception ignored) { }
+                        dialogDictation();
+                        break;
+                    }
                     listening = false;
                     updateMic();
                     Toast.makeText(MainActivity.this,
@@ -952,6 +1038,7 @@ public class MainActivity extends Activity {
                 handler.postDelayed(this::dialogDictation, 250);  // next phrase
             } else {
                 listening = false;
+                dialogMode = false;
                 updateMic();
             }
             return;
